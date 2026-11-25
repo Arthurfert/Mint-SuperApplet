@@ -135,8 +135,11 @@ var OverviewPage = {
         Draw.fillRoundRect(ctx, x, y, w, h, Draw.RADIUS, Draw.PALETTE.surface, 1);
 
         let pad = 10;
+        let includeCache = this.applet.memoryIncludeCacheBuffers === true;
+        let usedVal = d.used + (includeCache ? d.cache + d.buffers : 0);
         let headerH = this._drawPanelHeader(ctx, area, x, y, w, 'Memory',
-            Draw.formatBytes(d.total), Draw.PALETTE.secondary);
+            Draw.formatBytes(usedVal) + ' / ' + Draw.formatBytes(d.total),
+            Draw.PALETTE.secondary);
 
         let gx = x + pad;
         let gy = y + headerH + 4;
@@ -146,11 +149,10 @@ var OverviewPage = {
 
         // stacked graph over time
         let freeVal = Math.max(0, d.total - d.used - d.cache - d.buffers);
-        let includeCache = this.applet.memoryIncludeCacheBuffers === true;
         let freeInclusive = Math.max(0, d.total - d.used);
         // histories are ordered bottom->top: used, cache, buffers, free
         // use user-configurable palette entries so graph follows applet settings
-        let colors, histSeries, rows;
+        let colors, histSeries;
         if (includeCache) {
             colors = [
                 Draw.PALETTE.primary,
@@ -163,12 +165,6 @@ var OverviewPage = {
             let histBuffers = prov.buffersHistory && prov.buffersHistory.length ? prov.buffersHistory : [d.buffers];
             let histFree = prov.freeHistory && prov.freeHistory.length ? prov.freeHistory : [freeVal];
             histSeries = [histUsed, histCache, histBuffers, histFree];
-            rows = [
-                { label: 'used', value: d.used, hex: Draw.PALETTE.primary },
-                { label: 'cache', value: d.cache, hex: Draw.PALETTE.cyan },
-                { label: 'buffers', value: d.buffers, hex: Draw.PALETTE.secondary },
-                { label: 'free', value: freeVal, hex: Draw.PALETTE.surfaceHigh, textHex: Draw.PALETTE.textVariant }
-            ];
         } else {
             colors = [
                 Draw.PALETTE.primary,
@@ -180,55 +176,12 @@ var OverviewPage = {
             // ensure at least one point
             if (!histFreeInc.length) histFreeInc = [freeInclusive];
             histSeries = [histUsed, histFreeInc];
-            rows = [
-                { label: 'used', value: d.used, hex: Draw.PALETTE.primary },
-                { label: 'free', value: freeInclusive, hex: Draw.PALETTE.surfaceHigh, textHex: Draw.PALETTE.textVariant }
-            ];
         }
         Draw.drawStackedGraph(ctx,
             histSeries,
             colors,
             gx, gy, gw, gh,
             { max: d.total, clipRadius: 8, grid: true, fillAlpha: 0.28, borderAlpha: 0.95, borderWidth: 1.2 });
-        // background scrim for legend (top-left block) — auto-sized to content to avoid empty middle
-        let lh = 11;
-        // measure widest row to make legend only as wide as needed
-        let dotR = 3;
-        let legendPadH = 6; // left+right padding inside scrim
-        let middleGap = 14;
-        let maxContentW = 0;
-        for (let rr of rows) {
-            let [lw] = this._measureText(area, rr.label, { size: 7.5 });
-            let [vw] = this._measureText(area, Draw.formatBytes(rr.value), { size: 7.5, weight: 'bold' });
-            // dot (2*dotR) + gap dot->label (4) + lw + middleGap + vw
-            let need = dotR * 2 + 4 + lw + middleGap + vw;
-            if (need > maxContentW) maxContentW = need;
-        }
-        // scrim width = content + horizontal padding, clamped to graph width
-        let legendW = Math.ceil(maxContentW + legendPadH * 2);
-        let maxAllowedW = gw - 8; // keep 4px margin each side
-        if (legendW > maxAllowedW) legendW = maxAllowedW;
-        if (legendW < 72) legendW = 72;
-        let legendH = rows.length * lh + 6; // tighter vertical padding
-        // only draw scrim if graph is large enough
-        if (gh > legendH + 22) {
-            Draw.fillRoundRect(ctx, gx + 4, gy + 4, legendW, legendH, 6, Draw.PALETTE.surface, 0.78);
-        }
-        for (let i = 0; i < rows.length; i++) {
-            let r = rows[i];
-            let lyy = gy + 6 + i * lh;
-            // colored dot (matches graph segment color)
-            let dotX = gx + 10;
-            let dotY = lyy + 5;
-            ctx.newPath();
-            ctx.arc(dotX, dotY, dotR, 0, 2 * Math.PI);
-            Draw.setSourceHex(ctx, r.hex, 1);
-            ctx.fill();
-            this._drawText(area, ctx, r.label, dotX + dotR + 4, lyy, Draw.PALETTE.textVariant, { size: 7.5 });
-            let valueColor = r.textHex || r.hex;
-            this._drawText(area, ctx, Draw.formatBytes(r.value), gx + 4 + legendW - 6, lyy, valueColor,
-                { size: 7.5, weight: 'bold', align: 'right' });
-        }
 
         // swap overlay at bottom of graph (if present)
         if (d.swapTotal > 0) {

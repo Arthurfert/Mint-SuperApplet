@@ -19,7 +19,9 @@ try { GdkPixbuf = imports.gi.GdkPixbuf; } catch (e) { GdkPixbuf = null; }
 const MPRIS_PREFIX = 'org.mpris.MediaPlayer2.';
 const MPRIS_PATH = '/org/mpris/MediaPlayer2';
 const PLAYER_IFACE = 'org.mpris.MediaPlayer2.Player';
-const ART_SIZE = 256;
+// Cover art is decoded at this size so it stays sharp when the popup is
+// scaled up on HiDPI displays.
+const ART_SIZE = 1024;
 
 // Unbox a value that may be nested GLib.Variants or already plain JS.
 // Ground truth on Cinnamon's runtime: dict values arrive v-wrapped and a

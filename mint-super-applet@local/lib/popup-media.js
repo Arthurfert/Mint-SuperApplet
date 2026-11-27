@@ -103,9 +103,12 @@ var MediaPage = {
         let volCx = x + w - pad - 44;
         let mainRight = volCx - Math.round(volW / 2) - 12;
 
-        // Artwork square on the left.
+        // Artwork square on the left. Grow it to the space above the
+        // transport row (keeping clear of the prev button) and leave the
+        // info column at least 160px so titles still read.
         let yTop = y + 32;
-        let artS = Math.max(90, Math.min(168, Math.round(h - 170)));
+        let artS = Math.round(h - 114);
+        artS = Math.max(96, Math.min(176, artS, mainRight - (x + pad) - 174));
         let artX = x + pad, artY = yTop;
         let artOk = false;
         try {

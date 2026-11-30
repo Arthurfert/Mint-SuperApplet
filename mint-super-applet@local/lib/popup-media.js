@@ -122,8 +122,8 @@ var MediaPage = {
         let infoX = artX + artS + 14;
         let infoW = Math.max(40, mainRight - infoX);
         let title = d.title || (d.hasPlayer ? 'Nothing playing' : 'No media');
-        this._drawText(area, ctx, title, infoX, yTop + 2, Draw.PALETTE.text,
-            { size: 15, weight: 'bold', width: infoW, ellipsize: true });
+        this._drawMarqueeText(area, ctx, title, infoX, yTop + 2, infoW,
+            Draw.PALETTE.text, { size: 15, weight: 'bold' });
         if (d.artist)
             this._drawText(area, ctx, d.artist, infoX, yTop + 28, Draw.PALETTE.textVariant,
                 { size: 11.5, width: infoW, ellipsize: true });

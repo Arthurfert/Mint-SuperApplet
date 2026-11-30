@@ -396,9 +396,8 @@ var SummaryPage = {
         let infoX = x + p;
         let infoW = w - 2 * p;
         let title = info.title || (has ? 'Nothing playing' : 'No media');
-        this._drawText(area, ctx, title, infoX, artBottom + 8,
-            Draw.PALETTE.text,
-            { size: 11.5, weight: 'bold', width: infoW, ellipsize: true, font: 'Sans' });
+        this._drawMarqueeText(area, ctx, title, infoX, artBottom + 8, infoW,
+            Draw.PALETTE.text, { size: 11.5, weight: 'bold', font: 'Sans' });
         if (info.artist)
             this._drawText(area, ctx, info.artist, infoX, artBottom + 26,
                 Draw.PALETTE.textVariant,

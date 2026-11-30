@@ -100,6 +100,10 @@ class MintSuperApplet extends Applet.Applet {
                 } catch (e) {
                     this.dashboard.queueRepaint();
                 }
+            } else {
+                try {
+                    this.dashboard.onPopupClosed();
+                } catch (e) { /* ignore */ }
             }
         });
 

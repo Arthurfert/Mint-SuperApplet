@@ -58,6 +58,12 @@ var Dashboard = class Dashboard {
         this._animTimer = null;
         this._reveal = null; // { start }
         this._revealTimer = null;
+        // Marquee state for long media titles (see _drawMarqueeText).
+        this._marqueeOpen = false;
+        this._marqueeNeeded = false;
+        this._marqueeTimer = null;
+        this._marqueeStart = 0;
+        this._marqueeKey = null;
 
         this._relayout();
         this._updateNav();
@@ -544,7 +550,20 @@ var Dashboard = class Dashboard {
         }
         // Focus the popup so Left/Right arrows switch pages while open.
         this._grabKeyFocus();
+        this._marqueeOpen = true;
+        this._marqueeStart = Date.now();
+        this._marqueeKey = null;
         this.queueRepaint();
+    }
+
+    // Called when the popup closes so the marquee repaint loop stops with it.
+    onPopupClosed() {
+        this._marqueeOpen = false;
+        this._marqueeKey = null;
+        if (this._marqueeTimer) {
+            try { GLib.source_remove(this._marqueeTimer); } catch (e) { /* ignore */ }
+            this._marqueeTimer = null;
+        }
     }
 
     _paintPageById(ctx, area, W, H, id, skipHeader) {
@@ -598,8 +617,64 @@ var Dashboard = class Dashboard {
         return Draw.drawText(area, ctx, text, x, y, hex, opts);
     }
 
+    // Draw text that scrolls right-to-left on a loop when it is wider than
+    // the slot: hold at the start, slide until the whole string has passed
+    // (a copy follows after a gap), then hold again. Short text is drawn
+    // exactly as before.
+    _drawMarqueeText(area, ctx, text, x, y, w, hex, opts) {
+        opts = opts || {};
+        let plain = {};
+        for (let k in opts)
+            if (k !== 'width' && k !== 'ellipsize' && k !== 'align') plain[k] = opts[k];
+        let [fullW, fullH] = this._measureText(area, text, plain);
+        if (fullW <= w) {
+            plain.width = w;
+            plain.ellipsize = true;
+            return this._drawText(area, ctx, text, x, y, hex, plain);
+        }
+        let hold = 1400, speed = 36, gap = 28; // ms, px/s, px
+        let travel = fullW + gap;
+        // Reset the timeline when the text changes, so a new track starts
+        // from its beginning with a full pause.
+        let key = text + '\n' + Math.round(fullW);
+        if (key !== this._marqueeKey) {
+            this._marqueeKey = key;
+            this._marqueeStart = Date.now();
+        }
+        this._marqueeNeeded = true;
+        this._startMarqueeTimer();
+        let cycle = hold + (travel / speed) * 1000;
+        let t = (Date.now() - this._marqueeStart) % cycle;
+        let off = t <= hold ? 0 : Math.min(travel, (t - hold) / 1000 * speed);
+        ctx.save();
+        try {
+            ctx.rectangle(x, y - 2, w, fullH + 4);
+            ctx.clip();
+            this._drawText(area, ctx, text, Math.round(x - off), y, hex, plain);
+            this._drawText(area, ctx, text, Math.round(x - off + travel), y, hex, plain);
+        } catch (e) { /* ignore */ }
+        ctx.restore();
+    }
+
+    _startMarqueeTimer() {
+        if (this._marqueeTimer || !this._marqueeOpen) return;
+        try {
+            this._marqueeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 33, () => {
+                // The flag is cleared at the top of each paint and set again
+                // only while some title still overflows.
+                if (!this._marqueeOpen || !this._marqueeNeeded) {
+                    this._marqueeTimer = null;
+                    return false;
+                }
+                try { this.queueRepaint(); } catch (e) { /* ignore */ }
+                return true;
+            });
+        } catch (e) { this._marqueeTimer = null; }
+    }
+
     _paint(area) {
         let ctx = area.get_context();
+        this._marqueeNeeded = false;
         let s = global.ui_scale;
         ctx.save();
         ctx.scale(s, s);

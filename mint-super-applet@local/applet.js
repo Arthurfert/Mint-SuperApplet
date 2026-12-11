@@ -3,12 +3,15 @@ const PopupMenu = imports.ui.popupMenu;
 const Settings = imports.ui.settings;
 const St = imports.gi.St;
 const GLib = imports.gi.GLib;
+const Gio = imports.gi.Gio;
 
 const UUID = 'mint-super-applet@local';
+const VERSION = '1.0.1'; // keep in sync with the latest git tag / release
 
 const Draw = require('./lib/draw');
 const Providers = require('./lib/providers');
 const Media = require('./lib/media');
+const Updater = require('./lib/updater');
 const Dashboard = require('./lib/popup').Dashboard;
 
 class MintSuperApplet extends Applet.Applet {
@@ -28,6 +31,7 @@ class MintSuperApplet extends Applet.Applet {
         this.settings.bindProperty(Settings.BindingDirection.IN, 'popup-open-on-hover', 'popupOpenOnHover', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'popup-hover-delay', 'popupHoverDelay', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'popup-open-duration', 'popupOpenDuration', this._onSettingsChanged, null);
+        this.settings.bindProperty(Settings.BindingDirection.IN, 'check-for-updates', 'checkForUpdates', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'memory-include-cache-buffers', 'memoryIncludeCacheBuffers', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'show-battery-page', 'showBatteryPage', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'week-start-day', 'weekStartDay', this._onSettingsChanged, null);
@@ -88,10 +92,16 @@ class MintSuperApplet extends Applet.Applet {
         this._contentSection = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._contentSection);
 
+        this._updateChecked = false;
+        this._updatePending = false;
+        this._updateBanner = this._makeUpdateBanner();
+        this._addPanelChild(this._contentSection.actor, this._updateBanner, { x_fill: true });
+
         this.dashboard = new Dashboard(this);
         this._contentSection.actor.add_actor(this.dashboard.actor);
         this.menu.connect('open-state-changed', (menu, open) => {
             if (open) {
+                this._checkForUpdates();
                 // NOTE: never touch menu.actor here (opacity/position): Cinnamon
                 // drives its own open/close transitions on it, and writing to it
                 // mid-transition breaks closing. We only animate actors we own.
@@ -214,6 +224,62 @@ class MintSuperApplet extends Applet.Applet {
         let d = Number(this.popupOpenDuration);
         if (!isFinite(d) || d < 0) d = 280;
         return Math.min(1000, Math.round(d));
+    }
+
+    _makeUpdateBanner() {
+        // Full-width bar above the dashboard; hidden until a newer release
+        // is found, so it takes no space in the normal case.
+        let banner = new St.BoxLayout({
+            style_class: 'msa-update-banner',
+            visible: false,
+            x_expand: true
+        });
+        let label = new St.Label({
+            style_class: 'msa-update-label',
+            text: 'A new update is available'
+        });
+        this._addPanelChild(banner, label, { expand: true, x_fill: true });
+        let update = new St.Button({
+            style_class: 'msa-update-button',
+            label: 'Update',
+            reactive: true,
+            can_focus: true
+        });
+        update.connect('clicked', () => this._openReleasePage());
+        this._addPanelChild(banner, update);
+        let dismiss = new St.Button({
+            style_class: 'msa-update-button msa-update-dismiss',
+            label: 'Dismiss',
+            reactive: true,
+            can_focus: true
+        });
+        dismiss.connect('clicked', () => banner.hide());
+        this._addPanelChild(banner, dismiss);
+        return banner;
+    }
+
+    _checkForUpdates() {
+        if (!this.checkForUpdates) return;
+        if (this._updateChecked || this._updatePending) return;
+        this._updatePending = true;
+        Updater.checkRelease((tag) => {
+            this._updatePending = false;
+            if (!this.checkForUpdates) {
+                this._updateChecked = false;
+                return;
+            }
+            // Offline (or curl missing): stay silent and try again next open.
+            if (!tag) return;
+            this._updateChecked = true;
+            if (!Updater.isNewer(tag, VERSION)) return;
+            try { this._updateBanner.show(); } catch (e) { /* ignore */ }
+        });
+    }
+
+    _openReleasePage() {
+        try {
+            Gio.AppInfo.launch_default_for_uri(Updater.RELEASE_URL, null);
+        } catch (e) { /* opening the release is best-effort */ }
     }
 
     _startLoop() {
@@ -343,6 +409,14 @@ class MintSuperApplet extends Applet.Applet {
     }
 
     _onSettingsChanged() {
+        if (!this.checkForUpdates) {
+            // Turning checks off also drops any banner already shown; the
+            // next enable starts from a fresh check.
+            this._updateChecked = false;
+            try {
+                if (this._updateBanner) this._updateBanner.hide();
+            } catch (e) { /* ignore */ }
+        }
         this._applyPalette();
         this._layoutPanel();
         if (this.dashboard)

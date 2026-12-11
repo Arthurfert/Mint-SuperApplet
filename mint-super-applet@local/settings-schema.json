@@ -63,6 +63,11 @@
         "units": "ms",
         "description": "Popup opening animation duration (0 = instant)"
     },
+    "check-for-updates": {
+        "type": "switch",
+        "default": true,
+        "description": "Automatically check for new releases"
+    },
     "head-sections": {
         "type": "header",
         "description": "Pages & graphs"

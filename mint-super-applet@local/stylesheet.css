@@ -72,6 +72,47 @@
     font-size: 20px;
 }
 
+/* Mint SuperApplet - update banner shown above the dashboard. */
+.msa-update-banner {
+    background-color: #7c3aed;
+    color: #ffffff;
+    padding: 6px 10px;
+    spacing: 8px;
+    border-radius: 20px 20px 0px 0px;
+}
+
+.msa-update-label {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 10px;
+}
+
+.msa-update-button {
+    border: 0px;
+    border-radius: 8px;
+    padding: 4px 10px;
+    background-color: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 9px;
+}
+
+.msa-update-button:hover {
+    background-color: rgba(255, 255, 255, 0.32);
+}
+
+.msa-update-button:active {
+    background-color: rgba(255, 255, 255, 0.45);
+}
+
+.msa-update-dismiss {
+    background-color: transparent;
+}
+
+.msa-update-dismiss:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
 /* Mint SuperApplet - panel indicator (rings + optional clock).
  * The clock intentionally inherits the panel theme text color so it
  * matches the default Cinnamon clock. */

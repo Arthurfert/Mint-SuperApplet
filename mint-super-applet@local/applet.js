@@ -6,7 +6,7 @@ const GLib = imports.gi.GLib;
 const Gio = imports.gi.Gio;
 
 const UUID = 'mint-super-applet@local';
-const VERSION = '1.0.1'; // keep in sync with the latest git tag / release
+const VERSION = '1.0.2'; // keep in sync with the latest git tag / release
 
 const Draw = require('./lib/draw');
 const Providers = require('./lib/providers');

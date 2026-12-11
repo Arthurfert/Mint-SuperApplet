@@ -141,18 +141,28 @@ var SummaryPage = {
         };
 
         ctx.save();
-        Draw.setSourceHex(ctx, hex, 1);
         ctx.setLineWidth(Math.max(1.4, s * 0.085));
         ctx.setLineCap(1);
         ctx.setLineJoin(1);
 
+        // Clouds stay neutral in combined icons (partly cloudy, rain, snow,
+        // thunder) while the sun or precipitation keeps the condition color.
+        let grayCloud = hex === Draw.PALETTE.outline
+            ? hex : Draw.PALETTE.textVariant;
+        let use = (h) => Draw.setSourceHex(ctx, h, 1);
+
         if (kind === 'clear') {
+            use(hex);
             sun(px(0.5), py(0.5), s * 0.20);
         } else if (kind === 'partly') {
+            use(hex);
             sun(px(0.32), py(0.30), s * 0.145);
+            use(grayCloud);
             cloud(px(0.04), py(0.34), s * 0.92, s * 0.58);
         } else if (kind === 'rain' || kind === 'snow' || kind === 'thunder') {
+            use(grayCloud);
             cloud(x, y + s * 0.02, s, s * 0.68);
+            use(hex);
             if (kind === 'rain') {
                 ctx.newPath();
                 for (let f of [0.28, 0.50, 0.72]) {
@@ -172,6 +182,7 @@ var SummaryPage = {
                 ctx.stroke();
             }
         } else if (kind === 'fog') {
+            use(hex);
             ctx.newPath();
             for (let i = 0; i < 4; i++) {
                 let fy = 0.25 + i * 0.17;
@@ -181,8 +192,10 @@ var SummaryPage = {
             }
             ctx.stroke();
         } else if (kind === 'cloud') {
+            use(grayCloud);
             cloud(x, y + s * 0.10, s, s * 0.80);
         } else {
+            use(hex);
             ctx.newPath();
             ctx.arc(px(0.5), py(0.5), s * 0.19, 0, 2 * Math.PI);
             ctx.stroke();

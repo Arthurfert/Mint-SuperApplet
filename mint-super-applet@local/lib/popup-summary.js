@@ -256,9 +256,6 @@ var SummaryPage = {
     _drawSummarySystemCard(ctx, area, x, y, w, h) {
         this._summaryCard(ctx, x, y, w, h);
         let p = 10;
-        this._drawText(area, ctx, 'System', x + p, y + 7,
-            Draw.PALETTE.textVariant,
-            { size: 9.5, weight: 'bold', font: 'Sans' });
 
         let items = [];
         try {
@@ -297,14 +294,13 @@ var SummaryPage = {
         }
 
         let n = items.length;
-        let titleH = 24;
         let gapX = 6;
-        let availH = h - titleH - p;
+        let availH = h - 2 * p;
         let slotW = (w - 2 * p - (n - 1) * gapX) / n;
         let d = Math.round(Math.min(slotW, availH - 14));
         d = Math.max(30, Math.min(60, d));
         let blockH = d + 13;
-        let cy = y + titleH + Math.max(0, Math.round((availH - blockH) / 2)) + d / 2;
+        let cy = y + p + Math.max(0, Math.round((availH - blockH) / 2)) + d / 2;
         let totalW = n * d + (n - 1) * gapX;
         let cx = x + Math.round((w - totalW) / 2) + d / 2;
         let thk = Math.max(4, Math.round(d * 0.11));

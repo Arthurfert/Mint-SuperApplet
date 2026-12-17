@@ -38,6 +38,7 @@ class MintSuperApplet extends Applet.Applet {
         this.settings.bindProperty(Settings.BindingDirection.IN, 'panel-show-cpu', 'panelShowCpu', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'panel-show-memory', 'panelShowMemory', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'panel-show-clock', 'panelShowClock', this._onSettingsChanged, null);
+        this.settings.bindProperty(Settings.BindingDirection.IN, 'panel-show-weather', 'panelShowWeather', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'panel-clock-format', 'panelClockFormat', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'color-primary', 'colorPrimary', this._onSettingsChanged, null);
         this.settings.bindProperty(Settings.BindingDirection.IN, 'color-secondary', 'colorSecondary', this._onSettingsChanged, null);
@@ -78,6 +79,16 @@ class MintSuperApplet extends Applet.Applet {
         // child actor; centering must be passed as packing properties to
         // box.add(). add_actor() alone top-aligns the clock text.
         this._addPanelChild(this._panelBox, this._panelArea);
+
+        this._panelWeatherBox = new St.BoxLayout({ style_class: 'msa-panel-weather', vertical: false });
+        this._panelWeatherArea = new St.DrawingArea({ style_class: 'msa-panel-weather-icon' });
+        this._panelWeatherArea.connect('repaint', () => this._paintPanelWeather(this._panelWeatherArea));
+        this._addPanelChild(this._panelWeatherBox, this._panelWeatherArea);
+        // A real St.Label so it inherits exactly the same CSS text color as
+        // the panel clock instead of resolving a theme color by hand.
+        this._panelWeatherLabel = new St.Label({ style_class: 'msa-panel-clock' });
+        this._addPanelChild(this._panelWeatherBox, this._panelWeatherLabel);
+        this._addPanelChild(this._panelBox, this._panelWeatherBox);
 
         this._clockLabel = new St.Label({ style_class: 'msa-panel-clock' });
         this._addPanelChild(this._panelBox, this._clockLabel);
@@ -376,6 +387,10 @@ class MintSuperApplet extends Applet.Applet {
     _repaintAll() {
         if (this._panelArea)
             this._panelArea.queue_repaint();
+        if (this._panelWeatherArea) {
+            this._layoutPanelWeather();
+            this._panelWeatherArea.queue_repaint();
+        }
         if (this.dashboard)
             this.dashboard.queueRepaint();
     }
@@ -434,6 +449,12 @@ class MintSuperApplet extends Applet.Applet {
                 this._panelBox.vertical = vertical;
             // Packing props persist across orientation changes; nothing to re-apply.
         }
+        if (this._panelWeatherBox) {
+            if (typeof this._panelWeatherBox.set_vertical === 'function')
+                this._panelWeatherBox.set_vertical(vertical);
+            else
+                this._panelWeatherBox.vertical = vertical;
+        }
         let d = this._ringDiameter();
         let gap = 6, pad = 3;
         let shown = (this.panelShowCpu ? 1 : 0) + (this.panelShowMemory ? 1 : 0);
@@ -466,7 +487,28 @@ class MintSuperApplet extends Applet.Applet {
             this._panelArea.width = Math.max(1, Math.round(logicalW * global.ui_scale));
             this._panelArea.height = Math.max(1, Math.round(logicalH * global.ui_scale));
         }
+        this._layoutPanelWeather();
         this._updateClock();
+    }
+
+    _layoutPanelWeather() {
+        let box = this._panelWeatherBox;
+        if (!box) return;
+        let show = !!this.panelShowWeather;
+        box.visible = show;
+        if (!show) return;
+        let wp = this.providers && this.providers.weather;
+        let data = wp && wp.data;
+        let has = !!(data && data.temp !== null && data.temp !== undefined &&
+            isFinite(data.temp));
+        let txt = has ? Math.round(data.temp) + '°' : '—';
+        if (this._panelWeatherLabel.text !== txt)
+            this._panelWeatherLabel.set_text(txt);
+        let iconS = Math.max(12, Math.round((this.panelHeight || 32) * 0.56));
+        let side = Math.max(1, Math.round(iconS * global.ui_scale));
+        let a = this._panelWeatherArea;
+        if (a.width !== side) a.width = side;
+        if (a.height !== side) a.height = side;
     }
 
     _ringDiameter() {
@@ -528,18 +570,44 @@ class MintSuperApplet extends Applet.Applet {
         ctx.restore();
     }
 
+    _paintPanelWeather(area) {
+        if (!this.panelShowWeather) return;
+        let ctx = area.get_context();
+        let s = global.ui_scale;
+        ctx.save();
+        ctx.scale(s, s);
+        let W = area.get_width() / s;
+        let H = area.get_height() / s;
+        let side = Math.max(1, Math.min(W, H));
+        let wp = this.providers && this.providers.weather;
+        let data = wp && wp.data;
+        let has = !!(data && data.temp !== null && data.temp !== undefined &&
+            isFinite(data.temp));
+        let kind = Draw.weatherKind(data && data.desc);
+        let iconHex = !has ? Draw.PALETTE.outline
+            : (kind === 'clear' || kind === 'partly') ? Draw.PALETTE.tertiary
+            : (kind === 'rain' || kind === 'snow' || kind === 'thunder') ? Draw.PALETTE.cyan
+            : Draw.PALETTE.textVariant;
+        try {
+            Draw.drawWeatherIcon(ctx, kind, (W - side) / 2, (H - side) / 2, side, iconHex);
+        } catch (e) { /* keep the panel usable */ }
+        ctx.restore();
+    }
+
     _panelTextHex() {
         // The popup palette is light, but the panel follows the desktop
-        // theme. Read the theme text color so the ring percentages stay
-        // readable on dark and light panels alike.
-        try {
-            let node = this._panelArea && this._panelArea.get_theme_node();
-            let c = node && node.get_color('color');
-            if (c && isFinite(c.red) && isFinite(c.green) && isFinite(c.blue)) {
-                let h = v => ('0' + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2);
-                return '#' + h(c.red) + h(c.green) + h(c.blue);
-            }
-        } catch (e) { /* fall back to the palette */ }
+        // theme. Read the color the clock label actually resolves to so the
+        // Cairo text matches it on dark and light panels alike.
+        for (let actor of [this._clockLabel, this._panelWeatherArea, this._panelArea]) {
+            try {
+                let node = actor && actor.get_theme_node();
+                let c = node && node.get_color('color');
+                if (c && isFinite(c.red) && isFinite(c.green) && isFinite(c.blue)) {
+                    let h = v => ('0' + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2);
+                    return '#' + h(c.red) + h(c.green) + h(c.blue);
+                }
+            } catch (e) { /* try the next source */ }
+        }
         return Draw.PALETTE.text;
     }
 
@@ -563,15 +631,13 @@ class MintSuperApplet extends Applet.Applet {
         if (this.panel && this.panel.height > 0)
             this.panelHeight = this.panel.height;
         this._layoutPanel();
-        if (this._panelArea)
-            this._panelArea.queue_repaint();
+        this._repaintAll();
     }
 
     on_orientation_changed(newOrientation) {
         this._orientation = newOrientation;
         this._layoutPanel();
-        if (this._panelArea)
-            this._panelArea.queue_repaint();
+        this._repaintAll();
     }
 
     on_applet_removed_from_panel() {

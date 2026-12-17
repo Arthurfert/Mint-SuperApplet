@@ -114,6 +114,11 @@
         "default": false,
         "description": "Show date and time in panel"
     },
+    "panel-show-weather": {
+        "type": "switch",
+        "default": false,
+        "description": "Show weather icon and temperature in panel"
+    },
     "panel-clock-format": {
         "type": "entry",
         "default": "%A %e %B, %H:%M",

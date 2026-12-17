@@ -124,3 +124,7 @@
     padding-left: 2px;
     padding-right: 2px;
 }
+
+.msa-panel-weather {
+    spacing: 4px;
+}

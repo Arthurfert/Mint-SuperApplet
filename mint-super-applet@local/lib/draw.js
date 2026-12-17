@@ -365,6 +365,123 @@ function drawText(area, ctx, text, x, y, hex, opts) {
     return { width: pw, height: ph };
 }
 
+// Map an Open-Meteo style weather description to a coarse icon kind.
+function weatherKind(desc) {
+    let d = (desc || '').toLowerCase();
+    if (d.indexOf('thunder') >= 0) return 'thunder';
+    if (d.indexOf('snow') >= 0 || d.indexOf('sleet') >= 0 ||
+        d.indexOf('blizzard') >= 0 || d.indexOf('ice') >= 0) return 'snow';
+    if (d.indexOf('rain') >= 0 || d.indexOf('drizzle') >= 0 ||
+        d.indexOf('shower') >= 0) return 'rain';
+    if (d.indexOf('fog') >= 0 || d.indexOf('mist') >= 0) return 'fog';
+    if (d.indexOf('partly') >= 0) return 'partly';
+    if (d.indexOf('cloud') >= 0 || d.indexOf('overcast') >= 0) return 'cloud';
+    if (d.indexOf('clear') >= 0 || d.indexOf('sun') >= 0) return 'clear';
+    return 'unknown';
+}
+
+// Outlined Cairo weather icons. Kept in one place so each condition reads
+// the same weight and finish across the dashboard and the panel.
+function drawWeatherIcon(ctx, kind, x, y, s, hex) {
+    let px = f => x + f * s, py = f => y + f * s;
+    let cloud = (bx, by, bw, bh) => {
+        let cx = f => bx + f * bw, cy = f => by + f * bh;
+        ctx.newPath();
+        ctx.moveTo(cx(0.26), cy(0.82));
+        ctx.curveTo(cx(0.06), cy(0.82), cx(0.05), cy(0.58), cx(0.22), cy(0.52));
+        ctx.curveTo(cx(0.20), cy(0.28), cx(0.50), cy(0.20), cx(0.60), cy(0.42));
+        ctx.curveTo(cx(0.72), cy(0.28), cx(0.96), cy(0.42), cx(0.90), cy(0.62));
+        ctx.curveTo(cx(1.00), cy(0.78), cx(0.86), cy(0.88), cx(0.74), cy(0.82));
+        ctx.closePath();
+        ctx.stroke();
+    };
+    let sun = (sx, sy, r) => {
+        ctx.newPath();
+        ctx.arc(sx, sy, r, 0, 2 * Math.PI);
+        ctx.stroke();
+        ctx.newPath();
+        for (let i = 0; i < 8; i++) {
+            let a = i * Math.PI / 4;
+            ctx.moveTo(sx + Math.cos(a) * r * 1.45, sy + Math.sin(a) * r * 1.45);
+            ctx.lineTo(sx + Math.cos(a) * r * 1.95, sy + Math.sin(a) * r * 1.95);
+        }
+        ctx.stroke();
+    };
+    let flake = (fx, fy, r) => {
+        ctx.newPath();
+        for (let i = 0; i < 3; i++) {
+            let a = i * Math.PI / 3;
+            ctx.moveTo(fx - Math.cos(a) * r, fy - Math.sin(a) * r);
+            ctx.lineTo(fx + Math.cos(a) * r, fy + Math.sin(a) * r);
+        }
+        ctx.stroke();
+    };
+
+    ctx.save();
+    ctx.setLineWidth(Math.max(1.4, s * 0.085));
+    ctx.setLineCap(1);
+    ctx.setLineJoin(1);
+
+    // Clouds stay neutral in combined icons (partly cloudy, rain, snow,
+    // thunder) while the sun or precipitation keeps the condition color.
+    let grayCloud = hex === PALETTE.outline ? hex : PALETTE.textVariant;
+    let use = (h) => setSourceHex(ctx, h, 1);
+
+    if (kind === 'clear') {
+        use(hex);
+        sun(px(0.5), py(0.5), s * 0.20);
+    } else if (kind === 'partly') {
+        use(hex);
+        sun(px(0.32), py(0.30), s * 0.145);
+        use(grayCloud);
+        cloud(px(0.04), py(0.34), s * 0.92, s * 0.58);
+    } else if (kind === 'rain' || kind === 'snow' || kind === 'thunder') {
+        use(grayCloud);
+        cloud(x, y + s * 0.02, s, s * 0.68);
+        use(hex);
+        if (kind === 'rain') {
+            ctx.newPath();
+            for (let f of [0.28, 0.50, 0.72]) {
+                ctx.moveTo(px(f), py(0.76));
+                ctx.lineTo(px(f - 0.06), py(0.96));
+            }
+            ctx.stroke();
+        } else if (kind === 'snow') {
+            for (let f of [0.28, 0.50, 0.72])
+                flake(px(f), py(0.86), s * 0.075);
+        } else {
+            ctx.newPath();
+            ctx.moveTo(px(0.56), py(0.68));
+            ctx.lineTo(px(0.44), py(0.85));
+            ctx.lineTo(px(0.54), py(0.85));
+            ctx.lineTo(px(0.45), py(1.0));
+            ctx.stroke();
+        }
+    } else if (kind === 'fog') {
+        use(hex);
+        ctx.newPath();
+        for (let i = 0; i < 4; i++) {
+            let fy = 0.25 + i * 0.17;
+            let inset = i % 2 ? 0.04 : 0.14;
+            ctx.moveTo(px(inset), py(fy));
+            ctx.lineTo(px(1 - inset), py(fy));
+        }
+        ctx.stroke();
+    } else if (kind === 'cloud') {
+        use(grayCloud);
+        cloud(x, y + s * 0.10, s, s * 0.80);
+    } else {
+        use(hex);
+        ctx.newPath();
+        ctx.arc(px(0.5), py(0.5), s * 0.19, 0, 2 * Math.PI);
+        ctx.stroke();
+        ctx.newPath();
+        ctx.arc(px(0.5), py(0.5), Math.max(1, s * 0.035), 0, 2 * Math.PI);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
 function formatBytes(bytes, rate) {
     let b = bytes;
     if (!isFinite(b) || b < 0) b = 0;
